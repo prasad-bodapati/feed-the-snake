@@ -1,0 +1,105 @@
+import { useEffect, useRef } from "react";
+import { useSnakeGame } from "@/lib/stores/useSnakeGame";
+import { useAudio } from "@/lib/stores/useAudio";
+import { GameLoop } from "@/lib/game/gameLogic";
+
+const BACKGROUND_COLORS = {
+  black: '#000000',
+  white: '#ffffff',
+  gray: '#6b7280',
+  darkBlue: '#1e3a8a',
+  darkGreen: '#14532d'
+};
+
+const SNAKE_COLORS = {
+  green: '#22c55e',
+  blue: '#3b82f6', 
+  red: '#ef4444',
+  yellow: '#eab308',
+  purple: '#8b5cf6'
+};
+
+export default function GameCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameLoopRef = useRef<GameLoop | null>(null);
+  const { 
+    snake, 
+    fruits, 
+    bombs, 
+    backgroundColor, 
+    snakeColor, 
+    gamePhase,
+    endGame,
+    updateScore,
+    resetFruitTimer
+  } = useSnakeGame();
+  const { playHit, playSuccess } = useAudio();
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || gamePhase !== 'playing') return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Initialize game loop
+    gameLoopRef.current = new GameLoop(
+      canvas, 
+      ctx, 
+      {
+        onGameOver: endGame,
+        onScoreUpdate: updateScore,
+        onFruitEaten: () => {
+          playSuccess();
+          resetFruitTimer();
+        },
+        onBombHit: () => {
+          playHit();
+        }
+      }
+    );
+
+    gameLoopRef.current.start();
+
+    return () => {
+      if (gameLoopRef.current) {
+        gameLoopRef.current.stop();
+      }
+    };
+  }, [gamePhase, endGame, updateScore, resetFruitTimer, playSuccess, playHit]);
+
+  // Handle canvas resize
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const resizeCanvas = () => {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width;
+      canvas.height = rect.height;
+      
+      if (gameLoopRef.current) {
+        gameLoopRef.current.handleResize();
+      }
+    };
+
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+
+    return () => {
+      window.removeEventListener('resize', resizeCanvas);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      className="w-full h-full block"
+      style={{ 
+        backgroundColor: BACKGROUND_COLORS[backgroundColor as keyof typeof BACKGROUND_COLORS],
+        cursor: 'none'
+      }}
+      tabIndex={0}
+    />
+  );
+}

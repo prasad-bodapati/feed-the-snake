@@ -1,0 +1,334 @@
+import { Position, Direction, GameCallbacks } from './types';
+
+const GRID_SIZE = 20;
+const GAME_SPEED = 150; // milliseconds between moves
+const FRUIT_SPAWN_INTERVAL = 5000; // 5 seconds
+const BOMB_SPAWN_CHANCE = 0.3; // 30% chance to spawn bomb with fruits
+
+const SNAKE_COLORS = {
+  green: '#22c55e',
+  blue: '#3b82f6', 
+  red: '#ef4444',
+  yellow: '#eab308',
+  purple: '#8b5cf6'
+};
+
+export class GameLoop {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private callbacks: GameCallbacks;
+  
+  // Game state
+  private snake: Position[] = [{ x: 10, y: 10 }];
+  private direction: Direction = 'right';
+  private nextDirection: Direction = 'right';
+  private fruits: Position[] = [];
+  private bombs: Position[] = [];
+  private score = 0;
+  
+  // Timers
+  private gameLoopId: number | null = null;
+  private lastMoveTime = 0;
+  private fruitSpawnTimer = 0;
+  
+  // Game dimensions
+  private gridWidth = 0;
+  private gridHeight = 0;
+
+  constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, callbacks: GameCallbacks) {
+    this.canvas = canvas;
+    this.ctx = ctx;
+    this.callbacks = callbacks;
+    
+    this.calculateGridDimensions();
+    this.setupEventListeners();
+    this.spawnInitialFruits();
+  }
+
+  private calculateGridDimensions() {
+    this.gridWidth = Math.floor(this.canvas.width / GRID_SIZE);
+    this.gridHeight = Math.floor(this.canvas.height / GRID_SIZE);
+  }
+
+  private setupEventListeners() {
+    const handleKeyPress = (e: KeyboardEvent) => {
+      e.preventDefault();
+      console.log('Key pressed:', e.key); // Debug logging
+      
+      switch (e.key) {
+        case 'ArrowUp':
+        case 'w':
+        case 'W':
+          if (this.direction !== 'down') this.nextDirection = 'up';
+          break;
+        case 'ArrowDown':
+        case 's':
+        case 'S':
+          if (this.direction !== 'up') this.nextDirection = 'down';
+          break;
+        case 'ArrowLeft':
+        case 'a':
+        case 'A':
+          if (this.direction !== 'right') this.nextDirection = 'left';
+          break;
+        case 'ArrowRight':
+        case 'd':
+        case 'D':
+          if (this.direction !== 'left') this.nextDirection = 'right';
+          break;
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyPress);
+    this.canvas.addEventListener('keydown', handleKeyPress);
+    
+    // Store reference for cleanup
+    this.handleKeyPress = handleKeyPress;
+  }
+
+  private handleKeyPress: (e: KeyboardEvent) => void = () => {};
+
+  public handleResize() {
+    this.calculateGridDimensions();
+  }
+
+  private spawnInitialFruits() {
+    this.spawnFruits();
+    this.fruitSpawnTimer = FRUIT_SPAWN_INTERVAL;
+  }
+
+  private spawnFruits() {
+    this.fruits = [];
+    
+    // Spawn exactly 5 fruits
+    for (let i = 0; i < 5; i++) {
+      const fruit = this.getRandomPosition();
+      if (fruit && !this.isPositionOccupied(fruit)) {
+        this.fruits.push(fruit);
+      }
+    }
+    
+    // Maybe spawn a bomb
+    if (Math.random() < BOMB_SPAWN_CHANCE) {
+      const bomb = this.getRandomPosition();
+      if (bomb && !this.isPositionOccupied(bomb)) {
+        this.bombs.push(bomb);
+      }
+    }
+  }
+
+  private getRandomPosition(): Position | null {
+    if (this.gridWidth <= 0 || this.gridHeight <= 0) return null;
+    
+    const maxAttempts = 100;
+    for (let i = 0; i < maxAttempts; i++) {
+      const pos = {
+        x: Math.floor(Math.random() * this.gridWidth),
+        y: Math.floor(Math.random() * this.gridHeight)
+      };
+      
+      if (!this.isPositionOccupied(pos)) {
+        return pos;
+      }
+    }
+    return null;
+  }
+
+  private isPositionOccupied(pos: Position): boolean {
+    // Check snake
+    if (this.snake.some(segment => segment.x === pos.x && segment.y === pos.y)) {
+      return true;
+    }
+    
+    // Check fruits
+    if (this.fruits.some(fruit => fruit.x === pos.x && fruit.y === pos.y)) {
+      return true;
+    }
+    
+    // Check bombs
+    if (this.bombs.some(bomb => bomb.x === pos.x && bomb.y === pos.y)) {
+      return true;
+    }
+    
+    return false;
+  }
+
+  private moveSnake() {
+    this.direction = this.nextDirection;
+    const head = { ...this.snake[0] };
+    
+    switch (this.direction) {
+      case 'up':
+        head.y--;
+        break;
+      case 'down':
+        head.y++;
+        break;
+      case 'left':
+        head.x--;
+        break;
+      case 'right':
+        head.x++;
+        break;
+    }
+    
+    // Check boundary collision
+    if (head.x < 0 || head.x >= this.gridWidth || head.y < 0 || head.y >= this.gridHeight) {
+      this.callbacks.onGameOver();
+      return;
+    }
+    
+    // Check self collision
+    if (this.snake.some(segment => segment.x === head.x && segment.y === head.y)) {
+      this.callbacks.onGameOver();
+      return;
+    }
+    
+    // Check bomb collision
+    const bombIndex = this.bombs.findIndex(bomb => bomb.x === head.x && bomb.y === head.y);
+    if (bombIndex !== -1) {
+      this.callbacks.onBombHit();
+      this.callbacks.onGameOver();
+      return;
+    }
+    
+    this.snake.unshift(head);
+    
+    // Check fruit collision
+    const fruitIndex = this.fruits.findIndex(fruit => fruit.x === head.x && fruit.y === head.y);
+    if (fruitIndex !== -1) {
+      this.fruits.splice(fruitIndex, 1);
+      this.callbacks.onScoreUpdate(10);
+      this.callbacks.onFruitEaten();
+      // Snake grows (don't remove tail)
+    } else {
+      // Remove tail if no fruit eaten
+      this.snake.pop();
+    }
+  }
+
+  private update(currentTime: number) {
+    const deltaTime = currentTime - this.lastMoveTime;
+    
+    // Move snake
+    if (deltaTime >= GAME_SPEED) {
+      this.moveSnake();
+      this.lastMoveTime = currentTime;
+    }
+    
+    // Update fruit spawn timer
+    this.fruitSpawnTimer -= deltaTime;
+    if (this.fruitSpawnTimer <= 0) {
+      this.spawnFruits();
+      this.fruitSpawnTimer = FRUIT_SPAWN_INTERVAL;
+    }
+  }
+
+  private render() {
+    // Clear canvas
+    this.ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    
+    // Draw snake
+    this.ctx.fillStyle = SNAKE_COLORS.green; // Default green, could be made configurable
+    this.snake.forEach((segment, index) => {
+      const x = segment.x * GRID_SIZE;
+      const y = segment.y * GRID_SIZE;
+      
+      // Head is slightly different
+      if (index === 0) {
+        this.ctx.fillStyle = SNAKE_COLORS.green;
+        this.ctx.fillRect(x, y, GRID_SIZE - 1, GRID_SIZE - 1);
+        
+        // Draw eyes
+        this.ctx.fillStyle = '#000';
+        const eyeSize = 3;
+        const eyeOffset = 5;
+        
+        switch (this.direction) {
+          case 'up':
+            this.ctx.fillRect(x + eyeOffset, y + 2, eyeSize, eyeSize);
+            this.ctx.fillRect(x + GRID_SIZE - eyeOffset - eyeSize, y + 2, eyeSize, eyeSize);
+            break;
+          case 'down':
+            this.ctx.fillRect(x + eyeOffset, y + GRID_SIZE - 5, eyeSize, eyeSize);
+            this.ctx.fillRect(x + GRID_SIZE - eyeOffset - eyeSize, y + GRID_SIZE - 5, eyeSize, eyeSize);
+            break;
+          case 'left':
+            this.ctx.fillRect(x + 2, y + eyeOffset, eyeSize, eyeSize);
+            this.ctx.fillRect(x + 2, y + GRID_SIZE - eyeOffset - eyeSize, eyeSize, eyeSize);
+            break;
+          case 'right':
+            this.ctx.fillRect(x + GRID_SIZE - 5, y + eyeOffset, eyeSize, eyeSize);
+            this.ctx.fillRect(x + GRID_SIZE - 5, y + GRID_SIZE - eyeOffset - eyeSize, eyeSize, eyeSize);
+            break;
+        }
+      } else {
+        this.ctx.fillStyle = '#16a34a'; // Slightly darker for body
+        this.ctx.fillRect(x, y, GRID_SIZE - 1, GRID_SIZE - 1);
+      }
+    });
+    
+    // Draw fruits
+    this.ctx.fillStyle = '#ef4444';
+    this.fruits.forEach(fruit => {
+      const x = fruit.x * GRID_SIZE;
+      const y = fruit.y * GRID_SIZE;
+      
+      // Draw fruit as circle
+      this.ctx.beginPath();
+      this.ctx.arc(x + GRID_SIZE/2, y + GRID_SIZE/2, GRID_SIZE/2 - 2, 0, Math.PI * 2);
+      this.ctx.fill();
+      
+      // Add a small stem
+      this.ctx.fillStyle = '#22c55e';
+      this.ctx.fillRect(x + GRID_SIZE/2 - 1, y + 2, 2, 4);
+      this.ctx.fillStyle = '#ef4444';
+    });
+    
+    // Draw bombs
+    this.ctx.fillStyle = '#1f2937';
+    this.bombs.forEach(bomb => {
+      const x = bomb.x * GRID_SIZE;
+      const y = bomb.y * GRID_SIZE;
+      
+      // Draw bomb as circle
+      this.ctx.beginPath();
+      this.ctx.arc(x + GRID_SIZE/2, y + GRID_SIZE/2, GRID_SIZE/2 - 2, 0, Math.PI * 2);
+      this.ctx.fill();
+      
+      // Add fuse
+      this.ctx.strokeStyle = '#fbbf24';
+      this.ctx.lineWidth = 2;
+      this.ctx.beginPath();
+      this.ctx.moveTo(x + GRID_SIZE/2, y + 2);
+      this.ctx.lineTo(x + GRID_SIZE/2 + 3, y - 2);
+      this.ctx.stroke();
+    });
+  }
+
+  private gameLoop = (currentTime: number) => {
+    this.update(currentTime);
+    this.render();
+    
+    this.gameLoopId = requestAnimationFrame(this.gameLoop);
+  };
+
+  public start() {
+    console.log('Game loop starting'); // Debug logging
+    this.lastMoveTime = performance.now();
+    this.gameLoopId = requestAnimationFrame(this.gameLoop);
+  }
+
+  public stop() {
+    console.log('Game loop stopping'); // Debug logging
+    if (this.gameLoopId) {
+      cancelAnimationFrame(this.gameLoopId);
+      this.gameLoopId = null;
+    }
+    
+    // Clean up event listeners
+    document.removeEventListener('keydown', this.handleKeyPress);
+    this.canvas.removeEventListener('keydown', this.handleKeyPress);
+  }
+}
