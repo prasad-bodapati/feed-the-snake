@@ -12,6 +12,12 @@ interface SnakeGameState {
   fruitTimer: number;
   activePowerUps: ActivePowerUp[];
   
+  // Game statistics tracking
+  gameStartTime: number | null;
+  playTime: number; // in seconds
+  powerUpsCollected: number;
+  maxSnakeLength: number;
+  
   // Settings
   snakeColor: string;
   backgroundColor: string;
@@ -30,6 +36,16 @@ interface SnakeGameState {
   setDifficulty: (difficulty: DifficultyLevel) => void;
   updateFruitTimer: (delta: number) => void;
   updateActivePowerUps: (powerUps: ActivePowerUp[]) => void;
+  incrementPowerUpsCollected: () => void;
+  updateMaxSnakeLength: (length: number) => void;
+  updatePlayTime: () => void;
+  getGameStats: () => {
+    playTime: number;
+    powerUpsCollected: number;
+    snakeLength: number;
+    score: number;
+    difficulty: DifficultyLevel;
+  };
 }
 
 export const useSnakeGame = create<SnakeGameState>()(
@@ -42,6 +58,12 @@ export const useSnakeGame = create<SnakeGameState>()(
     bombs: [],
     fruitTimer: 5000, // 5 seconds in milliseconds
     activePowerUps: [],
+    
+    // Game statistics
+    gameStartTime: null,
+    playTime: 0,
+    powerUpsCollected: 0,
+    maxSnakeLength: 1,
     
     // Default settings
     snakeColor: 'green',
@@ -57,11 +79,16 @@ export const useSnakeGame = create<SnakeGameState>()(
         fruits: [],
         bombs: [],
         fruitTimer: 5000,
-        activePowerUps: []
+        activePowerUps: [],
+        gameStartTime: null,
+        playTime: 0,
+        powerUpsCollected: 0,
+        maxSnakeLength: 1
       });
     },
     
     startGame: () => {
+      const now = Date.now();
       set({
         gamePhase: 'playing',
         score: 0,
@@ -69,11 +96,16 @@ export const useSnakeGame = create<SnakeGameState>()(
         fruits: [],
         bombs: [],
         fruitTimer: 5000,
-        activePowerUps: []
+        activePowerUps: [],
+        gameStartTime: now,
+        playTime: 0,
+        powerUpsCollected: 0,
+        maxSnakeLength: 1
       });
     },
     
     restartGame: () => {
+      const now = Date.now();
       set({
         gamePhase: 'playing',
         score: 0,
@@ -81,7 +113,11 @@ export const useSnakeGame = create<SnakeGameState>()(
         fruits: [],
         bombs: [],
         fruitTimer: 5000,
-        activePowerUps: []
+        activePowerUps: [],
+        gameStartTime: now,
+        playTime: 0,
+        powerUpsCollected: 0,
+        maxSnakeLength: 1
       });
     },
     
@@ -93,12 +129,26 @@ export const useSnakeGame = create<SnakeGameState>()(
         fruits: [],
         bombs: [],
         fruitTimer: 5000,
-        activePowerUps: []
+        activePowerUps: [],
+        gameStartTime: null,
+        playTime: 0,
+        powerUpsCollected: 0,
+        maxSnakeLength: 1
       });
     },
     
     endGame: () => {
-      set({ gamePhase: 'gameOver' });
+      const state = get();
+      // Calculate final play time if game was started
+      if (state.gameStartTime) {
+        const finalPlayTime = Math.floor((Date.now() - state.gameStartTime) / 1000);
+        set({ 
+          gamePhase: 'gameOver',
+          playTime: finalPlayTime
+        });
+      } else {
+        set({ gamePhase: 'gameOver' });
+      }
     },
     
     updateScore: (points: number) => {
@@ -129,6 +179,37 @@ export const useSnakeGame = create<SnakeGameState>()(
     
     updateActivePowerUps: (powerUps: ActivePowerUp[]) => {
       set({ activePowerUps: powerUps });
+    },
+    
+    incrementPowerUpsCollected: () => {
+      set(state => ({ 
+        powerUpsCollected: state.powerUpsCollected + 1 
+      }));
+    },
+    
+    updateMaxSnakeLength: (length: number) => {
+      set(state => ({ 
+        maxSnakeLength: Math.max(state.maxSnakeLength, length) 
+      }));
+    },
+    
+    updatePlayTime: () => {
+      const state = get();
+      if (state.gameStartTime && state.gamePhase === 'playing') {
+        const currentPlayTime = Math.floor((Date.now() - state.gameStartTime) / 1000);
+        set({ playTime: currentPlayTime });
+      }
+    },
+    
+    getGameStats: () => {
+      const state = get();
+      return {
+        playTime: state.playTime,
+        powerUpsCollected: state.powerUpsCollected,
+        snakeLength: state.maxSnakeLength,
+        score: state.score,
+        difficulty: state.difficulty
+      };
     }
   }))
 );

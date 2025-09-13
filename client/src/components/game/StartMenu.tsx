@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DifficultyLevel } from "@/lib/game/types";
+import Leaderboard from "./Leaderboard";
 
 const SNAKE_COLORS = {
   green: '#22c55e',
@@ -32,6 +33,7 @@ export default function StartMenu() {
   const [selectedSnakeColor, setSelectedSnakeColor] = useState(snakeColor);
   const [selectedBgColor, setSelectedBgColor] = useState(backgroundColor);
   const [selectedDifficulty, setSelectedDifficulty] = useState(difficulty);
+  const [showLeaderboard, setShowLeaderboard] = useState(false);
 
   const handleStartGame = () => {
     setSnakeColor(selectedSnakeColor);
@@ -39,6 +41,15 @@ export default function StartMenu() {
     setDifficulty(selectedDifficulty);
     startGame();
   };
+
+  const handleCloseLeaderboard = () => {
+    setShowLeaderboard(false);
+  };
+
+  // Show leaderboard if requested
+  if (showLeaderboard) {
+    return <Leaderboard onClose={handleCloseLeaderboard} />;
+  }
 
   return (
     <div 
@@ -120,12 +131,20 @@ export default function StartMenu() {
             </Select>
           </div>
 
-          <div className="pt-4">
+          <div className="pt-4 space-y-3">
             <Button 
               onClick={handleStartGame}
               className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 text-lg"
             >
               Start Game
+            </Button>
+            
+            <Button 
+              onClick={() => setShowLeaderboard(true)}
+              variant="outline"
+              className="w-full bg-transparent border-blue-600 text-blue-400 hover:bg-blue-600 hover:text-white font-bold py-3 text-lg"
+            >
+              🏆 Leaderboard
             </Button>
           </div>
 
