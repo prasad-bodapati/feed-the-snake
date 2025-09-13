@@ -14,9 +14,18 @@ export interface GameCallbacks {
   onBombHit: () => void;
 }
 
+export type DifficultyLevel = 'easy' | 'medium' | 'hard';
+
 export interface GameSettings {
   gridSize: number;
   gameSpeed: number;
   fruitSpawnInterval: number;
   bombSpawnChance: number;
+  difficulty: DifficultyLevel;
+}
+
+export interface DifficultyConfig {
+  gameSpeed: number;
+  bombSpawnChance: number;
+  bombSpawnInterval: number;
 }

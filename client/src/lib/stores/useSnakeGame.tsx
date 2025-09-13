@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
-import { GamePhase, Position } from "../game/types";
+import { GamePhase, Position, DifficultyLevel } from "../game/types";
 
 interface SnakeGameState {
   // Game state
@@ -14,6 +14,7 @@ interface SnakeGameState {
   // Settings
   snakeColor: string;
   backgroundColor: string;
+  difficulty: DifficultyLevel;
   
   // Actions
   initializeGame: () => void;
@@ -25,6 +26,7 @@ interface SnakeGameState {
   resetFruitTimer: () => void;
   setSnakeColor: (color: string) => void;
   setBackgroundColor: (color: string) => void;
+  setDifficulty: (difficulty: DifficultyLevel) => void;
   updateFruitTimer: (delta: number) => void;
 }
 
@@ -41,6 +43,7 @@ export const useSnakeGame = create<SnakeGameState>()(
     // Default settings
     snakeColor: 'green',
     backgroundColor: 'black',
+    difficulty: 'medium',
     
     // Actions
     initializeGame: () => {
@@ -111,6 +114,10 @@ export const useSnakeGame = create<SnakeGameState>()(
     
     setBackgroundColor: (color: string) => {
       set({ backgroundColor: color });
+    },
+    
+    setDifficulty: (difficulty: DifficultyLevel) => {
+      set({ difficulty });
     }
   }))
 );

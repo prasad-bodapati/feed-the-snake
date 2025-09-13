@@ -28,6 +28,7 @@ export default function GameCanvas() {
     bombs, 
     backgroundColor, 
     snakeColor, 
+    difficulty,
     gamePhase,
     endGame,
     updateScore,
@@ -57,7 +58,8 @@ export default function GameCanvas() {
           playHit();
         }
       },
-      snakeColor
+      snakeColor,
+      difficulty
     );
 
     gameLoopRef.current.start();

@@ -1,9 +1,26 @@
-import { Position, Direction, GameCallbacks } from './types';
+import { Position, Direction, GameCallbacks, DifficultyLevel, DifficultyConfig } from './types';
 
 const GRID_SIZE = 20;
-const GAME_SPEED = 150; // milliseconds between moves
 const FRUIT_SPAWN_INTERVAL = 5000; // 5 seconds
-const BOMB_SPAWN_CHANCE = 0.3; // 30% chance to spawn bomb with fruits
+
+// Difficulty configurations
+const DIFFICULTY_CONFIGS: Record<DifficultyLevel, DifficultyConfig> = {
+  easy: {
+    gameSpeed: 200, // slower
+    bombSpawnChance: 0.1, // 10% chance
+    bombSpawnInterval: 8000 // bombs spawn every 8 seconds
+  },
+  medium: {
+    gameSpeed: 150, // normal
+    bombSpawnChance: 0.3, // 30% chance
+    bombSpawnInterval: 6000 // bombs spawn every 6 seconds
+  },
+  hard: {
+    gameSpeed: 100, // faster
+    bombSpawnChance: 0.5, // 50% chance
+    bombSpawnInterval: 4000 // bombs spawn every 4 seconds
+  }
+};
 
 const SNAKE_COLORS = {
   green: '#22c55e',
@@ -13,11 +30,14 @@ const SNAKE_COLORS = {
   purple: '#8b5cf6'
 };
 
+// Updated GameLoop with fixed error handling
 export class GameLoop {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private callbacks: GameCallbacks;
   private snakeColor: string;
+  private difficulty: DifficultyLevel;
+  private difficultyConfig: DifficultyConfig;
   
   // Game state
   private snake: Position[] = [{ x: 10, y: 10 }];
@@ -30,21 +50,32 @@ export class GameLoop {
   // Timers
   private gameLoopId: number | null = null;
   private lastMoveTime = 0;
+  private lastFrameTime = 0;
   private fruitSpawnTimer = 0;
+  private bombSpawnTimer = 0;
+  
+  // Performance monitoring
+  private frameCount = 0;
+  private lastFpsUpdate = 0;
+  private fps = 0;
+  private frameTime = 0;
   
   // Game dimensions
   private gridWidth = 0;
   private gridHeight = 0;
 
-  constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, callbacks: GameCallbacks, snakeColor: string = 'green') {
+  constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, callbacks: GameCallbacks, snakeColor: string = 'green', difficulty: DifficultyLevel = 'medium') {
     this.canvas = canvas;
     this.ctx = ctx;
     this.callbacks = callbacks;
     this.snakeColor = snakeColor;
+    this.difficulty = difficulty;
+    this.difficultyConfig = DIFFICULTY_CONFIGS[difficulty];
     
     this.calculateGridDimensions();
     this.setupEventListeners();
     this.spawnInitialFruits();
+    this.bombSpawnTimer = this.difficultyConfig.bombSpawnInterval;
   }
 
   private darkenColor(color: string, factor: number): string {
@@ -123,9 +154,18 @@ export class GameLoop {
         this.fruits.push(fruit);
       }
     }
+  }
+  
+  private spawnBombs() {
+    // Prevent unbounded bomb growth - cap at 10 bombs
+    if (this.bombs.length >= 10) {
+      return;
+    }
     
-    // Maybe spawn a bomb
-    if (Math.random() < BOMB_SPAWN_CHANCE) {
+    // Spawn bombs based on difficulty configuration
+    const shouldSpawnBomb = Math.random() < this.difficultyConfig.bombSpawnChance;
+    
+    if (shouldSpawnBomb) {
       const bomb = this.getRandomPosition();
       if (bomb && !this.isPositionOccupied(bomb)) {
         this.bombs.push(bomb);
@@ -224,26 +264,60 @@ export class GameLoop {
   }
 
   private update(currentTime: number) {
-    const deltaTime = currentTime - this.lastMoveTime;
+    // Calculate frame delta time
+    const frameDeltaTime = this.lastFrameTime === 0 ? 0 : currentTime - this.lastFrameTime;
     
-    // Move snake
-    if (deltaTime >= GAME_SPEED) {
+    // Performance monitoring
+    this.frameCount++;
+    this.frameTime = frameDeltaTime;
+    this.lastFrameTime = currentTime;
+    
+    // Update FPS every second
+    if (currentTime - this.lastFpsUpdate >= 1000) {
+      this.fps = Math.round((this.frameCount * 1000) / (currentTime - this.lastFpsUpdate));
+      this.frameCount = 0;
+      this.lastFpsUpdate = currentTime;
+    }
+    
+    // Move snake based on difficulty speed (use separate timing)
+    const moveDeltaTime = currentTime - this.lastMoveTime;
+    if (moveDeltaTime >= this.difficultyConfig.gameSpeed) {
       this.moveSnake();
       this.lastMoveTime = currentTime;
     }
     
-    // Update fruit spawn timer
-    this.fruitSpawnTimer -= deltaTime;
-    if (this.fruitSpawnTimer <= 0) {
-      this.spawnFruits();
-      this.fruitSpawnTimer = FRUIT_SPAWN_INTERVAL;
+    // Update timers using frame delta time (not move delta time)
+    // Only update timers after first frame to avoid large initial delta
+    if (frameDeltaTime > 0 && frameDeltaTime < 100) { // Cap delta to prevent huge jumps
+      // Update bomb spawn timer
+      this.bombSpawnTimer -= frameDeltaTime;
+      if (this.bombSpawnTimer <= 0) {
+        this.spawnBombs();
+        this.bombSpawnTimer = this.difficultyConfig.bombSpawnInterval;
+      }
+      
+      // Update fruit spawn timer
+      this.fruitSpawnTimer -= frameDeltaTime;
+      if (this.fruitSpawnTimer <= 0) {
+        this.spawnFruits();
+        this.fruitSpawnTimer = FRUIT_SPAWN_INTERVAL;
+      }
     }
   }
 
   private render() {
-    // Clear canvas
+    // Clear canvas with optimized background clearing
     this.ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    
+    // Draw performance info in debug mode
+    if (import.meta.env.MODE === 'development') {
+      this.ctx.fillStyle = '#ffffff';
+      this.ctx.font = '12px monospace';
+      this.ctx.fillText(`FPS: ${this.fps}`, 10, this.canvas.height - 40);
+      this.ctx.fillText(`Frame: ${this.frameTime.toFixed(1)}ms`, 10, this.canvas.height - 25);
+      this.ctx.fillText(`Snake: ${this.snake.length}`, 10, this.canvas.height - 10);
+    }
     
     // Draw snake
     const snakeHeadColor = SNAKE_COLORS[this.snakeColor as keyof typeof SNAKE_COLORS] || SNAKE_COLORS.green;
@@ -335,7 +409,10 @@ export class GameLoop {
 
   public start() {
     console.log('Game loop starting'); // Debug logging
-    this.lastMoveTime = performance.now();
+    const now = performance.now();
+    this.lastMoveTime = now;
+    this.lastFrameTime = now;
+    this.lastFpsUpdate = now;
     this.gameLoopId = requestAnimationFrame(this.gameLoop);
   }
 

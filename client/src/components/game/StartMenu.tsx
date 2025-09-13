@@ -3,6 +3,7 @@ import { useSnakeGame } from "@/lib/stores/useSnakeGame";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DifficultyLevel } from "@/lib/game/types";
 
 const SNAKE_COLORS = {
   green: '#22c55e',
@@ -20,14 +21,22 @@ const BACKGROUND_COLORS = {
   darkGreen: '#14532d'
 };
 
+const DIFFICULTY_LEVELS: Record<DifficultyLevel, { label: string; description: string; color: string }> = {
+  easy: { label: 'Easy', description: 'Slower snake, fewer bombs', color: '#22c55e' },
+  medium: { label: 'Medium', description: 'Normal speed, moderate bombs', color: '#eab308' },
+  hard: { label: 'Hard', description: 'Fast snake, more bombs', color: '#ef4444' }
+};
+
 export default function StartMenu() {
-  const { startGame, snakeColor, backgroundColor, setSnakeColor, setBackgroundColor } = useSnakeGame();
+  const { startGame, snakeColor, backgroundColor, difficulty, setSnakeColor, setBackgroundColor, setDifficulty } = useSnakeGame();
   const [selectedSnakeColor, setSelectedSnakeColor] = useState(snakeColor);
   const [selectedBgColor, setSelectedBgColor] = useState(backgroundColor);
+  const [selectedDifficulty, setSelectedDifficulty] = useState(difficulty);
 
   const handleStartGame = () => {
     setSnakeColor(selectedSnakeColor);
     setBackgroundColor(selectedBgColor);
+    setDifficulty(selectedDifficulty);
     startGame();
   };
 
@@ -79,6 +88,31 @@ export default function StartMenu() {
                         style={{ backgroundColor: color }}
                       />
                       <span className="capitalize">{key.replace('dark', 'Dark ')}</span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-3">
+            <label className="text-white font-semibold">Difficulty Level</label>
+            <Select value={selectedDifficulty} onValueChange={(value: DifficultyLevel) => setSelectedDifficulty(value)}>
+              <SelectTrigger className="bg-gray-800 border-gray-600 text-white">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent className="bg-gray-800 border-gray-600">
+                {Object.entries(DIFFICULTY_LEVELS).map(([key, config]) => (
+                  <SelectItem key={key} value={key} className="text-white hover:bg-gray-700">
+                    <div className="flex items-center gap-2">
+                      <div 
+                        className="w-4 h-4 rounded"
+                        style={{ backgroundColor: config.color }}
+                      />
+                      <div className="flex flex-col">
+                        <span className="font-medium">{config.label}</span>
+                        <span className="text-xs text-gray-400">{config.description}</span>
+                      </div>
                     </div>
                   </SelectItem>
                 ))}
