@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
-import { GamePhase, Position, DifficultyLevel } from "../game/types";
+import { GamePhase, Position, DifficultyLevel, ActivePowerUp } from "../game/types";
 
 interface SnakeGameState {
   // Game state
@@ -10,6 +10,7 @@ interface SnakeGameState {
   fruits: Position[];
   bombs: Position[];
   fruitTimer: number;
+  activePowerUps: ActivePowerUp[];
   
   // Settings
   snakeColor: string;
@@ -28,6 +29,7 @@ interface SnakeGameState {
   setBackgroundColor: (color: string) => void;
   setDifficulty: (difficulty: DifficultyLevel) => void;
   updateFruitTimer: (delta: number) => void;
+  updateActivePowerUps: (powerUps: ActivePowerUp[]) => void;
 }
 
 export const useSnakeGame = create<SnakeGameState>()(
@@ -39,6 +41,7 @@ export const useSnakeGame = create<SnakeGameState>()(
     fruits: [],
     bombs: [],
     fruitTimer: 5000, // 5 seconds in milliseconds
+    activePowerUps: [],
     
     // Default settings
     snakeColor: 'green',
@@ -53,7 +56,8 @@ export const useSnakeGame = create<SnakeGameState>()(
         snake: [{ x: 10, y: 10 }],
         fruits: [],
         bombs: [],
-        fruitTimer: 5000
+        fruitTimer: 5000,
+        activePowerUps: []
       });
     },
     
@@ -64,7 +68,8 @@ export const useSnakeGame = create<SnakeGameState>()(
         snake: [{ x: 10, y: 10 }],
         fruits: [],
         bombs: [],
-        fruitTimer: 5000
+        fruitTimer: 5000,
+        activePowerUps: []
       });
     },
     
@@ -75,7 +80,8 @@ export const useSnakeGame = create<SnakeGameState>()(
         snake: [{ x: 10, y: 10 }],
         fruits: [],
         bombs: [],
-        fruitTimer: 5000
+        fruitTimer: 5000,
+        activePowerUps: []
       });
     },
     
@@ -86,7 +92,8 @@ export const useSnakeGame = create<SnakeGameState>()(
         snake: [{ x: 10, y: 10 }],
         fruits: [],
         bombs: [],
-        fruitTimer: 5000
+        fruitTimer: 5000,
+        activePowerUps: []
       });
     },
     
@@ -118,6 +125,10 @@ export const useSnakeGame = create<SnakeGameState>()(
     
     setDifficulty: (difficulty: DifficultyLevel) => {
       set({ difficulty });
+    },
+    
+    updateActivePowerUps: (powerUps: ActivePowerUp[]) => {
+      set({ activePowerUps: powerUps });
     }
   }))
 );

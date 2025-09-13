@@ -32,7 +32,8 @@ export default function GameCanvas() {
     gamePhase,
     endGame,
     updateScore,
-    resetFruitTimer
+    resetFruitTimer,
+    updateActivePowerUps
   } = useSnakeGame();
   const { playHit, playSuccess } = useAudio();
 
@@ -43,7 +44,7 @@ export default function GameCanvas() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Initialize game loop
+    // Initialize game loop with power-up updates
     gameLoopRef.current = new GameLoop(
       canvas, 
       ctx, 
@@ -61,12 +62,23 @@ export default function GameCanvas() {
       snakeColor,
       difficulty
     );
+    
+    // Set up power-up update interval to sync with store
+    const powerUpUpdateInterval = setInterval(() => {
+      if (gameLoopRef.current) {
+        const activePowerUps = gameLoopRef.current.getActivePowerUps();
+        updateActivePowerUps(activePowerUps);
+      }
+    }, 100); // Update every 100ms for smooth countdown
 
     gameLoopRef.current.start();
 
     return () => {
       if (gameLoopRef.current) {
         gameLoopRef.current.stop();
+      }
+      if (powerUpUpdateInterval) {
+        clearInterval(powerUpUpdateInterval);
       }
     };
   }, [gamePhase, endGame, updateScore, resetFruitTimer, playSuccess, playHit]);

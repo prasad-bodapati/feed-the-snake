@@ -29,3 +29,19 @@ export interface DifficultyConfig {
   bombSpawnChance: number;
   bombSpawnInterval: number;
 }
+
+export type PowerUpType = 'invincibility' | 'scoreMultiplier' | 'slowTime';
+
+export interface PowerUp {
+  id: string;
+  type: PowerUpType;
+  position: Position;
+  duration: number; // in milliseconds
+  value: number; // multiplier value or other numeric effect
+}
+
+export interface ActivePowerUp {
+  type: PowerUpType;
+  remaining: number; // time remaining in milliseconds
+  value: number;
+}

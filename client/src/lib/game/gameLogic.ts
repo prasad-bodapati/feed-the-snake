@@ -1,4 +1,4 @@
-import { Position, Direction, GameCallbacks, DifficultyLevel, DifficultyConfig } from './types';
+import { Position, Direction, GameCallbacks, DifficultyLevel, DifficultyConfig, PowerUp, PowerUpType, ActivePowerUp } from './types';
 
 const GRID_SIZE = 20;
 const FRUIT_SPAWN_INTERVAL = 5000; // 5 seconds
@@ -45,7 +45,12 @@ export class GameLoop {
   private nextDirection: Direction = 'right';
   private fruits: Position[] = [];
   private bombs: Position[] = [];
+  private powerUps: PowerUp[] = [];
+  private activePowerUps: ActivePowerUp[] = [];
   private score = 0;
+  private scoreMultiplier = 1;
+  private isInvincible = false;
+  private timeSlowActive = false;
   
   // Timers
   private gameLoopId: number | null = null;
@@ -53,6 +58,7 @@ export class GameLoop {
   private lastFrameTime = 0;
   private fruitSpawnTimer = 0;
   private bombSpawnTimer = 0;
+  private powerUpSpawnTimer = 0;
   
   // Performance monitoring
   private frameCount = 0;
@@ -76,6 +82,8 @@ export class GameLoop {
     this.setupEventListeners();
     this.spawnInitialFruits();
     this.bombSpawnTimer = this.difficultyConfig.bombSpawnInterval;
+    this.powerUpSpawnTimer = 15000; // Power-ups spawn every 15 seconds
+    this.initializePowerUpSystem();
   }
 
   private darkenColor(color: string, factor: number): string {
@@ -173,6 +181,121 @@ export class GameLoop {
     }
   }
 
+  private initializePowerUpSystem() {
+    this.powerUps = [];
+    this.activePowerUps = [];
+    this.scoreMultiplier = 1;
+    this.isInvincible = false;
+    this.timeSlowActive = false;
+  }
+
+  private spawnPowerUp() {
+    // Limit to 3 power-ups on screen at once
+    if (this.powerUps.length >= 3) {
+      return;
+    }
+
+    const powerUpTypes: PowerUpType[] = ['invincibility', 'scoreMultiplier', 'slowTime'];
+    const randomType = powerUpTypes[Math.floor(Math.random() * powerUpTypes.length)];
+    
+    const position = this.getRandomPosition();
+    if (!position) return;
+
+    const powerUp: PowerUp = {
+      id: `powerup_${Date.now()}_${Math.random()}`,
+      type: randomType,
+      position,
+      duration: this.getPowerUpDuration(randomType),
+      value: this.getPowerUpValue(randomType)
+    };
+
+    this.powerUps.push(powerUp);
+    console.log(`Power-up spawned: ${randomType} at (${position.x}, ${position.y})`);
+  }
+
+  private getPowerUpDuration(type: PowerUpType): number {
+    switch (type) {
+      case 'invincibility': return 5000; // 5 seconds
+      case 'scoreMultiplier': return 10000; // 10 seconds
+      case 'slowTime': return 8000; // 8 seconds
+      default: return 5000;
+    }
+  }
+
+  private getPowerUpValue(type: PowerUpType): number {
+    switch (type) {
+      case 'invincibility': return 1;
+      case 'scoreMultiplier': return 2; // 2x multiplier
+      case 'slowTime': return 0.5; // 50% slower
+      default: return 1;
+    }
+  }
+
+  private activatePowerUp(powerUp: PowerUp) {
+    // Remove existing power-up of same type
+    this.activePowerUps = this.activePowerUps.filter(active => active.type !== powerUp.type);
+    
+    // Add new active power-up
+    const activePowerUp: ActivePowerUp = {
+      type: powerUp.type,
+      remaining: powerUp.duration,
+      value: powerUp.value
+    };
+    
+    this.activePowerUps.push(activePowerUp);
+    
+    // Apply immediate effects
+    this.applyPowerUpEffect(powerUp.type, powerUp.value);
+    
+    console.log(`Power-up activated: ${powerUp.type} for ${powerUp.duration}ms`);
+  }
+
+  private applyPowerUpEffect(type: PowerUpType, value: number) {
+    switch (type) {
+      case 'invincibility':
+        this.isInvincible = true;
+        break;
+      case 'scoreMultiplier':
+        this.scoreMultiplier = value;
+        break;
+      case 'slowTime':
+        this.timeSlowActive = true;
+        break;
+    }
+  }
+
+  private updateActivePowerUps(deltaTime: number) {
+    this.activePowerUps = this.activePowerUps.filter(powerUp => {
+      powerUp.remaining -= deltaTime;
+      
+      if (powerUp.remaining <= 0) {
+        // Power-up expired, remove its effects
+        this.removePowerUpEffect(powerUp.type);
+        console.log(`Power-up expired: ${powerUp.type}`);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  private removePowerUpEffect(type: PowerUpType) {
+    switch (type) {
+      case 'invincibility':
+        this.isInvincible = false;
+        break;
+      case 'scoreMultiplier':
+        this.scoreMultiplier = 1;
+        break;
+      case 'slowTime':
+        this.timeSlowActive = false;
+        break;
+    }
+  }
+
+  public getActivePowerUps(): ActivePowerUp[] {
+    return [...this.activePowerUps];
+  }
+
   private getRandomPosition(): Position | null {
     if (this.gridWidth <= 0 || this.gridHeight <= 0) return null;
     
@@ -203,6 +326,11 @@ export class GameLoop {
     
     // Check bombs
     if (this.bombs.some(bomb => bomb.x === pos.x && bomb.y === pos.y)) {
+      return true;
+    }
+    
+    // Check power-ups
+    if (this.powerUps.some(powerUp => powerUp.position.x === pos.x && powerUp.position.y === pos.y)) {
       return true;
     }
     
@@ -240,12 +368,23 @@ export class GameLoop {
       return;
     }
     
-    // Check bomb collision
+    // Check bomb collision (only if not invincible)
     const bombIndex = this.bombs.findIndex(bomb => bomb.x === head.x && bomb.y === head.y);
-    if (bombIndex !== -1) {
+    if (bombIndex !== -1 && !this.isInvincible) {
       this.callbacks.onBombHit();
       this.callbacks.onGameOver();
       return;
+    }
+    
+    // Check power-up collision
+    const powerUpIndex = this.powerUps.findIndex(powerUp => 
+      powerUp.position.x === head.x && powerUp.position.y === head.y
+    );
+    if (powerUpIndex !== -1) {
+      const powerUp = this.powerUps[powerUpIndex];
+      this.powerUps.splice(powerUpIndex, 1);
+      this.activatePowerUp(powerUp);
+      this.callbacks.onFruitEaten(); // Play success sound for power-up collection
     }
     
     this.snake.unshift(head);
@@ -254,7 +393,8 @@ export class GameLoop {
     const fruitIndex = this.fruits.findIndex(fruit => fruit.x === head.x && fruit.y === head.y);
     if (fruitIndex !== -1) {
       this.fruits.splice(fruitIndex, 1);
-      this.callbacks.onScoreUpdate(10);
+      const points = 10 * this.scoreMultiplier;
+      this.callbacks.onScoreUpdate(points);
       this.callbacks.onFruitEaten();
       // Snake grows (don't remove tail)
     } else {
@@ -279,9 +419,14 @@ export class GameLoop {
       this.lastFpsUpdate = currentTime;
     }
     
-    // Move snake based on difficulty speed (use separate timing)
+    // Calculate effective game speed (considering time slow effect)
+    const effectiveGameSpeed = this.timeSlowActive ? 
+      this.difficultyConfig.gameSpeed * 2 : // Slower when time slow is active
+      this.difficultyConfig.gameSpeed;
+    
+    // Move snake based on effective speed
     const moveDeltaTime = currentTime - this.lastMoveTime;
-    if (moveDeltaTime >= this.difficultyConfig.gameSpeed) {
+    if (moveDeltaTime >= effectiveGameSpeed) {
       this.moveSnake();
       this.lastMoveTime = currentTime;
     }
@@ -289,6 +434,9 @@ export class GameLoop {
     // Update timers using frame delta time (not move delta time)
     // Only update timers after first frame to avoid large initial delta
     if (frameDeltaTime > 0 && frameDeltaTime < 100) { // Cap delta to prevent huge jumps
+      // Update active power-ups
+      this.updateActivePowerUps(frameDeltaTime);
+      
       // Update bomb spawn timer
       this.bombSpawnTimer -= frameDeltaTime;
       if (this.bombSpawnTimer <= 0) {
@@ -301,6 +449,13 @@ export class GameLoop {
       if (this.fruitSpawnTimer <= 0) {
         this.spawnFruits();
         this.fruitSpawnTimer = FRUIT_SPAWN_INTERVAL;
+      }
+      
+      // Update power-up spawn timer
+      this.powerUpSpawnTimer -= frameDeltaTime;
+      if (this.powerUpSpawnTimer <= 0) {
+        this.spawnPowerUp();
+        this.powerUpSpawnTimer = 15000; // 15 seconds
       }
     }
   }
@@ -398,6 +553,116 @@ export class GameLoop {
       this.ctx.lineTo(x + GRID_SIZE/2 + 3, y - 2);
       this.ctx.stroke();
     });
+    
+    // Draw power-ups
+    this.powerUps.forEach(powerUp => {
+      const x = powerUp.position.x * GRID_SIZE;
+      const y = powerUp.position.y * GRID_SIZE;
+      const centerX = x + GRID_SIZE/2;
+      const centerY = y + GRID_SIZE/2;
+      
+      // Set power-up specific colors and shapes
+      switch (powerUp.type) {
+        case 'invincibility':
+          // Gold shield-like shape
+          this.ctx.fillStyle = '#ffd700';
+          this.ctx.strokeStyle = '#b8860b';
+          this.ctx.lineWidth = 2;
+          
+          // Draw shield background
+          this.ctx.beginPath();
+          this.ctx.arc(centerX, centerY, GRID_SIZE/2 - 2, 0, Math.PI * 2);
+          this.ctx.fill();
+          this.ctx.stroke();
+          
+          // Draw shield symbol
+          this.ctx.fillStyle = '#ffffff';
+          this.ctx.fillRect(centerX - 2, centerY - 6, 4, 8);
+          this.ctx.fillRect(centerX - 6, centerY - 2, 12, 4);
+          break;
+          
+        case 'scoreMultiplier':
+          // Green star-like shape
+          this.ctx.fillStyle = '#10b981';
+          this.ctx.strokeStyle = '#059669';
+          this.ctx.lineWidth = 2;
+          
+          // Draw star background
+          this.ctx.beginPath();
+          const starRadius = GRID_SIZE/2 - 2;
+          for (let i = 0; i < 10; i++) {
+            const angle = (i * Math.PI) / 5;
+            const radius = i % 2 === 0 ? starRadius : starRadius * 0.5;
+            const pointX = centerX + Math.cos(angle) * radius;
+            const pointY = centerY + Math.sin(angle) * radius;
+            
+            if (i === 0) {
+              this.ctx.moveTo(pointX, pointY);
+            } else {
+              this.ctx.lineTo(pointX, pointY);
+            }
+          }
+          this.ctx.closePath();
+          this.ctx.fill();
+          this.ctx.stroke();
+          
+          // Draw "2x" text
+          this.ctx.fillStyle = '#ffffff';
+          this.ctx.font = '8px Arial';
+          this.ctx.textAlign = 'center';
+          this.ctx.fillText('2x', centerX, centerY + 2);
+          break;
+          
+        case 'slowTime':
+          // Blue clock-like shape
+          this.ctx.fillStyle = '#3b82f6';
+          this.ctx.strokeStyle = '#1d4ed8';
+          this.ctx.lineWidth = 2;
+          
+          // Draw clock background
+          this.ctx.beginPath();
+          this.ctx.arc(centerX, centerY, GRID_SIZE/2 - 2, 0, Math.PI * 2);
+          this.ctx.fill();
+          this.ctx.stroke();
+          
+          // Draw clock hands
+          this.ctx.strokeStyle = '#ffffff';
+          this.ctx.lineWidth = 1;
+          this.ctx.beginPath();
+          // Hour hand
+          this.ctx.moveTo(centerX, centerY);
+          this.ctx.lineTo(centerX, centerY - 4);
+          // Minute hand
+          this.ctx.moveTo(centerX, centerY);
+          this.ctx.lineTo(centerX + 3, centerY - 2);
+          this.ctx.stroke();
+          
+          // Draw clock dots
+          this.ctx.fillStyle = '#ffffff';
+          for (let i = 0; i < 12; i++) {
+            const angle = (i * Math.PI) / 6;
+            const dotX = centerX + Math.cos(angle - Math.PI/2) * (GRID_SIZE/2 - 4);
+            const dotY = centerY + Math.sin(angle - Math.PI/2) * (GRID_SIZE/2 - 4);
+            this.ctx.fillRect(dotX - 0.5, dotY - 0.5, 1, 1);
+          }
+          break;
+      }
+    });
+    
+    // Add visual effects for active power-ups on the snake
+    if (this.isInvincible) {
+      // Add golden glow effect to snake
+      const snakeHeadColor = SNAKE_COLORS[this.snakeColor as keyof typeof SNAKE_COLORS] || SNAKE_COLORS.green;
+      this.snake.forEach((segment, index) => {
+        const x = segment.x * GRID_SIZE;
+        const y = segment.y * GRID_SIZE;
+        
+        // Draw glowing outline
+        this.ctx.strokeStyle = '#ffd700';
+        this.ctx.lineWidth = 2;
+        this.ctx.strokeRect(x - 1, y - 1, GRID_SIZE + 1, GRID_SIZE + 1);
+      });
+    }
   }
 
   private gameLoop = (currentTime: number) => {
