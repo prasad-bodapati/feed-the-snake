@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useSnakeGame } from "@/lib/stores/useSnakeGame";
 import { useAudio } from "@/lib/stores/useAudio";
-import { GameLoop } from "@/lib/game/gameLogic";
+import { GameLoop } from "../../lib/game/gameLogic";
 
 const BACKGROUND_COLORS = {
   black: '#000000',
@@ -56,7 +56,8 @@ export default function GameCanvas() {
         onBombHit: () => {
           playHit();
         }
-      }
+      },
+      snakeColor
     );
 
     gameLoopRef.current.start();

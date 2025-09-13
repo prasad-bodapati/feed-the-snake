@@ -17,6 +17,7 @@ export class GameLoop {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private callbacks: GameCallbacks;
+  private snakeColor: string;
   
   // Game state
   private snake: Position[] = [{ x: 10, y: 10 }];
@@ -35,14 +36,29 @@ export class GameLoop {
   private gridWidth = 0;
   private gridHeight = 0;
 
-  constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, callbacks: GameCallbacks) {
+  constructor(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D, callbacks: GameCallbacks, snakeColor: string = 'green') {
     this.canvas = canvas;
     this.ctx = ctx;
     this.callbacks = callbacks;
+    this.snakeColor = snakeColor;
     
     this.calculateGridDimensions();
     this.setupEventListeners();
     this.spawnInitialFruits();
+  }
+
+  private darkenColor(color: string, factor: number): string {
+    // Convert hex to RGB, darken, and convert back
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    
+    const newR = Math.floor(r * factor);
+    const newG = Math.floor(g * factor);
+    const newB = Math.floor(b * factor);
+    
+    return `rgb(${newR}, ${newG}, ${newB})`;
   }
 
   private calculateGridDimensions() {
@@ -230,14 +246,16 @@ export class GameLoop {
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     
     // Draw snake
-    this.ctx.fillStyle = SNAKE_COLORS.green; // Default green, could be made configurable
+    const snakeHeadColor = SNAKE_COLORS[this.snakeColor as keyof typeof SNAKE_COLORS] || SNAKE_COLORS.green;
+    const bodyColor = this.darkenColor(snakeHeadColor, 0.8); // Compute once for performance
+    
     this.snake.forEach((segment, index) => {
       const x = segment.x * GRID_SIZE;
       const y = segment.y * GRID_SIZE;
       
       // Head is slightly different
       if (index === 0) {
-        this.ctx.fillStyle = SNAKE_COLORS.green;
+        this.ctx.fillStyle = snakeHeadColor;
         this.ctx.fillRect(x, y, GRID_SIZE - 1, GRID_SIZE - 1);
         
         // Draw eyes
@@ -264,7 +282,8 @@ export class GameLoop {
             break;
         }
       } else {
-        this.ctx.fillStyle = '#16a34a'; // Slightly darker for body
+        // Use pre-computed body color for performance
+        this.ctx.fillStyle = bodyColor;
         this.ctx.fillRect(x, y, GRID_SIZE - 1, GRID_SIZE - 1);
       }
     });
