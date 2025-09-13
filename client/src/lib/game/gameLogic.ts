@@ -1,4 +1,4 @@
-import { Position, Direction, GameCallbacks, DifficultyLevel, DifficultyConfig, PowerUp, PowerUpType, ActivePowerUp } from './types';
+import { Position, Direction, GameCallbacks, DifficultyLevel, DifficultyConfig, PowerUp, PowerUpType, ActivePowerUp, Particle, ParticleType, ScreenShake, ScorePopup } from './types';
 
 const GRID_SIZE = 20;
 const FRUIT_SPAWN_INTERVAL = 5000; // 5 seconds
@@ -51,6 +51,12 @@ export class GameLoop {
   private scoreMultiplier = 1;
   private isInvincible = false;
   private timeSlowActive = false;
+  
+  // Visual effects state
+  private particles: Particle[] = [];
+  private screenShake: ScreenShake | null = null;
+  private scorePopups: ScorePopup[] = [];
+  private cameraOffset = { x: 0, y: 0 };
   
   // Timers
   private gameLoopId: number | null = null;
@@ -145,6 +151,219 @@ export class GameLoop {
 
   public handleResize() {
     this.calculateGridDimensions();
+  }
+
+  // ============ PARTICLE SYSTEM ============
+  private createParticles(x: number, y: number, type: ParticleType, count: number = 8, color: string = '#ffffff') {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5;
+      const speed = 2 + Math.random() * 3;
+      const size = 2 + Math.random() * 3;
+      const life = 800 + Math.random() * 400;
+      
+      const particle: Particle = {
+        id: `${type}_${Date.now()}_${i}`,
+        type,
+        x: x * GRID_SIZE + GRID_SIZE / 2,
+        y: y * GRID_SIZE + GRID_SIZE / 2,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size,
+        color,
+        life,
+        maxLife: life,
+        alpha: 1
+      };
+      
+      this.particles.push(particle);
+    }
+  }
+
+  private createSparkleParticles(x: number, y: number, count: number = 12) {
+    const sparkleColors = ['#ffd700', '#ffff00', '#ffffff', '#ff69b4', '#00ffff'];
+    
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1 + Math.random() * 2;
+      const size = 1 + Math.random() * 2;
+      const life = 1000 + Math.random() * 500;
+      const color = sparkleColors[Math.floor(Math.random() * sparkleColors.length)];
+      
+      const particle: Particle = {
+        id: `sparkle_${Date.now()}_${i}`,
+        type: 'sparkle',
+        x: x * GRID_SIZE + GRID_SIZE / 2,
+        y: y * GRID_SIZE + GRID_SIZE / 2,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        size,
+        color,
+        life,
+        maxLife: life,
+        alpha: 1
+      };
+      
+      this.particles.push(particle);
+    }
+  }
+
+  private updateParticles(deltaTime: number) {
+    this.particles = this.particles.filter(particle => {
+      // Update position
+      particle.x += particle.vx;
+      particle.y += particle.vy;
+      
+      // Apply gravity for some particles
+      if (particle.type === 'fruit' || particle.type === 'bomb') {
+        particle.vy += 0.1; // gravity
+      }
+      
+      // Update life and alpha
+      particle.life -= deltaTime;
+      particle.alpha = Math.max(0, particle.life / particle.maxLife);
+      
+      // Add some sparkle effect for sparkle particles
+      if (particle.type === 'sparkle') {
+        particle.size = Math.sin(Date.now() * 0.01 + parseFloat(particle.id.split('_')[2])) * 1.5 + 2;
+      }
+      
+      return particle.life > 0;
+    });
+  }
+
+  private renderParticles() {
+    this.particles.forEach(particle => {
+      this.ctx.save();
+      this.ctx.globalAlpha = particle.alpha;
+      
+      switch (particle.type) {
+        case 'fruit':
+          // Render as small circles with gradient
+          const gradient = this.ctx.createRadialGradient(
+            particle.x, particle.y, 0,
+            particle.x, particle.y, particle.size
+          );
+          gradient.addColorStop(0, particle.color);
+          gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          
+          this.ctx.fillStyle = gradient;
+          this.ctx.beginPath();
+          this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          this.ctx.fill();
+          break;
+          
+        case 'bomb':
+          // Render as fiery particles
+          this.ctx.fillStyle = particle.color;
+          this.ctx.beginPath();
+          this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          this.ctx.fill();
+          
+          // Add glow effect
+          this.ctx.shadowColor = particle.color;
+          this.ctx.shadowBlur = 10;
+          this.ctx.beginPath();
+          this.ctx.arc(particle.x, particle.y, particle.size * 0.5, 0, Math.PI * 2);
+          this.ctx.fill();
+          this.ctx.shadowBlur = 0;
+          break;
+          
+        case 'sparkle':
+          // Render as star-like sparkles
+          this.ctx.fillStyle = particle.color;
+          this.ctx.strokeStyle = particle.color;
+          this.ctx.lineWidth = 1;
+          
+          const size = particle.size;
+          this.ctx.beginPath();
+          this.ctx.moveTo(particle.x - size, particle.y);
+          this.ctx.lineTo(particle.x + size, particle.y);
+          this.ctx.moveTo(particle.x, particle.y - size);
+          this.ctx.lineTo(particle.x, particle.y + size);
+          this.ctx.stroke();
+          break;
+          
+        case 'powerup':
+          // Render as glowing orbs
+          this.ctx.fillStyle = particle.color;
+          this.ctx.shadowColor = particle.color;
+          this.ctx.shadowBlur = 8;
+          this.ctx.beginPath();
+          this.ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+          this.ctx.fill();
+          this.ctx.shadowBlur = 0;
+          break;
+      }
+      
+      this.ctx.restore();
+    });
+  }
+
+  // ============ SCREEN SHAKE ============
+  private startScreenShake(intensity: number, duration: number) {
+    this.screenShake = {
+      intensity,
+      duration,
+      remaining: duration
+    };
+  }
+
+  private updateScreenShake(deltaTime: number) {
+    if (!this.screenShake) return;
+    
+    this.screenShake.remaining -= deltaTime;
+    
+    if (this.screenShake.remaining <= 0) {
+      this.screenShake = null;
+      this.cameraOffset = { x: 0, y: 0 };
+    } else {
+      // Calculate shake offset
+      const intensity = (this.screenShake.remaining / this.screenShake.duration) * this.screenShake.intensity;
+      this.cameraOffset.x = (Math.random() - 0.5) * intensity * 2;
+      this.cameraOffset.y = (Math.random() - 0.5) * intensity * 2;
+    }
+  }
+
+  // ============ SCORE POPUPS ============
+  private createScorePopup(x: number, y: number, points: number, color: string = '#00ff00') {
+    const popup: ScorePopup = {
+      id: `score_${Date.now()}_${Math.random()}`,
+      x: x * GRID_SIZE + GRID_SIZE / 2,
+      y: y * GRID_SIZE + GRID_SIZE / 2,
+      points,
+      life: 1500,
+      maxLife: 1500,
+      color
+    };
+    
+    this.scorePopups.push(popup);
+  }
+
+  private updateScorePopups(deltaTime: number) {
+    this.scorePopups = this.scorePopups.filter(popup => {
+      popup.life -= deltaTime;
+      popup.y -= 1; // Float upwards
+      return popup.life > 0;
+    });
+  }
+
+  private renderScorePopups() {
+    this.scorePopups.forEach(popup => {
+      const alpha = popup.life / popup.maxLife;
+      this.ctx.save();
+      this.ctx.globalAlpha = alpha;
+      this.ctx.fillStyle = popup.color;
+      this.ctx.strokeStyle = '#000000';
+      this.ctx.lineWidth = 2;
+      this.ctx.font = 'bold 16px Arial';
+      this.ctx.textAlign = 'center';
+      
+      const text = `+${popup.points}`;
+      this.ctx.strokeText(text, popup.x + this.cameraOffset.x, popup.y + this.cameraOffset.y);
+      this.ctx.fillText(text, popup.x + this.cameraOffset.x, popup.y + this.cameraOffset.y);
+      
+      this.ctx.restore();
+    });
   }
 
   private spawnInitialFruits() {
@@ -296,6 +515,10 @@ export class GameLoop {
     return [...this.activePowerUps];
   }
 
+  public getSnakeLength(): number {
+    return this.snake.length;
+  }
+
   private getRandomPosition(): Position | null {
     if (this.gridWidth <= 0 || this.gridHeight <= 0) return null;
     
@@ -358,12 +581,18 @@ export class GameLoop {
     
     // Check boundary collision
     if (head.x < 0 || head.x >= this.gridWidth || head.y < 0 || head.y >= this.gridHeight) {
+      // Create explosion particles at collision point
+      this.createParticles(this.snake[0].x, this.snake[0].y, 'bomb', 15, '#ff4444');
+      this.startScreenShake(8, 300);
       this.callbacks.onGameOver();
       return;
     }
     
     // Check self collision
     if (this.snake.some(segment => segment.x === head.x && segment.y === head.y)) {
+      // Create self-collision particles
+      this.createParticles(head.x, head.y, 'bomb', 12, '#ff6666');
+      this.startScreenShake(6, 250);
       this.callbacks.onGameOver();
       return;
     }
@@ -371,9 +600,18 @@ export class GameLoop {
     // Check bomb collision (only if not invincible)
     const bombIndex = this.bombs.findIndex(bomb => bomb.x === head.x && bomb.y === head.y);
     if (bombIndex !== -1 && !this.isInvincible) {
+      // Create bomb explosion particles
+      this.createParticles(head.x, head.y, 'bomb', 20, '#ff4444');
+      this.createParticles(head.x, head.y, 'bomb', 15, '#ff8800');
+      this.startScreenShake(12, 400);
       this.callbacks.onBombHit();
       this.callbacks.onGameOver();
       return;
+    } else if (bombIndex !== -1 && this.isInvincible) {
+      // Remove bomb if invincible and create different particles
+      this.bombs.splice(bombIndex, 1);
+      this.createSparkleParticles(head.x, head.y, 10);
+      this.createScorePopup(head.x, head.y, 50, '#ffd700');
     }
     
     // Check power-up collision
@@ -383,8 +621,32 @@ export class GameLoop {
     if (powerUpIndex !== -1) {
       const powerUp = this.powerUps[powerUpIndex];
       this.powerUps.splice(powerUpIndex, 1);
+      
+      // Create power-up specific particles
+      let particleColor = '#ffffff';
+      switch (powerUp.type) {
+        case 'invincibility':
+          particleColor = '#ffd700';
+          break;
+        case 'scoreMultiplier':
+          particleColor = '#10b981';
+          break;
+        case 'slowTime':
+          particleColor = '#3b82f6';
+          break;
+      }
+      
+      this.createParticles(powerUp.position.x, powerUp.position.y, 'powerup', 12, particleColor);
+      this.createSparkleParticles(powerUp.position.x, powerUp.position.y, 15);
+      this.createScorePopup(powerUp.position.x, powerUp.position.y, 100, particleColor);
       this.activatePowerUp(powerUp);
-      this.callbacks.onFruitEaten(); // Play success sound for power-up collection
+      
+      // Use specific power-up callback if available, otherwise use fruit eaten callback
+      if (this.callbacks.onPowerUpCollected) {
+        this.callbacks.onPowerUpCollected();
+      } else {
+        this.callbacks.onFruitEaten();
+      }
     }
     
     this.snake.unshift(head);
@@ -392,8 +654,19 @@ export class GameLoop {
     // Check fruit collision
     const fruitIndex = this.fruits.findIndex(fruit => fruit.x === head.x && fruit.y === head.y);
     if (fruitIndex !== -1) {
+      const fruit = this.fruits[fruitIndex];
       this.fruits.splice(fruitIndex, 1);
+      
       const points = 10 * this.scoreMultiplier;
+      
+      // Create fruit eating particles
+      this.createParticles(fruit.x, fruit.y, 'fruit', 10, '#22c55e');
+      this.createParticles(fruit.x, fruit.y, 'fruit', 6, '#ef4444');
+      
+      // Create score popup
+      const popupColor = this.scoreMultiplier > 1 ? '#ffd700' : '#00ff00';
+      this.createScorePopup(fruit.x, fruit.y, points, popupColor);
+      
       this.callbacks.onScoreUpdate(points);
       this.callbacks.onFruitEaten();
       // Snake grows (don't remove tail)
@@ -434,6 +707,11 @@ export class GameLoop {
     // Update timers using frame delta time (not move delta time)
     // Only update timers after first frame to avoid large initial delta
     if (frameDeltaTime > 0 && frameDeltaTime < 100) { // Cap delta to prevent huge jumps
+      // Update visual effects
+      this.updateParticles(frameDeltaTime);
+      this.updateScreenShake(frameDeltaTime);
+      this.updateScorePopups(frameDeltaTime);
+      
       // Update active power-ups
       this.updateActivePowerUps(frameDeltaTime);
       
@@ -461,18 +739,26 @@ export class GameLoop {
   }
 
   private render() {
+    // Apply screen shake by translating the entire canvas
+    this.ctx.save();
+    this.ctx.translate(this.cameraOffset.x, this.cameraOffset.y);
+    
     // Clear canvas with optimized background clearing
     this.ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
-    this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.fillRect(-this.cameraOffset.x, -this.cameraOffset.y, this.canvas.width, this.canvas.height);
     
-    // Draw performance info in debug mode
+    // Draw performance info in debug mode (not affected by shake)
+    this.ctx.save();
+    this.ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset transformation for UI
     if (import.meta.env.MODE === 'development') {
       this.ctx.fillStyle = '#ffffff';
       this.ctx.font = '12px monospace';
-      this.ctx.fillText(`FPS: ${this.fps}`, 10, this.canvas.height - 40);
-      this.ctx.fillText(`Frame: ${this.frameTime.toFixed(1)}ms`, 10, this.canvas.height - 25);
-      this.ctx.fillText(`Snake: ${this.snake.length}`, 10, this.canvas.height - 10);
+      this.ctx.fillText(`FPS: ${this.fps}`, 10, this.canvas.height - 55);
+      this.ctx.fillText(`Frame: ${this.frameTime.toFixed(1)}ms`, 10, this.canvas.height - 40);
+      this.ctx.fillText(`Snake: ${this.snake.length}`, 10, this.canvas.height - 25);
+      this.ctx.fillText(`Particles: ${this.particles.length}`, 10, this.canvas.height - 10);
     }
+    this.ctx.restore();
     
     // Draw snake
     const snakeHeadColor = SNAKE_COLORS[this.snakeColor as keyof typeof SNAKE_COLORS] || SNAKE_COLORS.green;
@@ -652,17 +938,45 @@ export class GameLoop {
     // Add visual effects for active power-ups on the snake
     if (this.isInvincible) {
       // Add golden glow effect to snake
-      const snakeHeadColor = SNAKE_COLORS[this.snakeColor as keyof typeof SNAKE_COLORS] || SNAKE_COLORS.green;
       this.snake.forEach((segment, index) => {
         const x = segment.x * GRID_SIZE;
         const y = segment.y * GRID_SIZE;
         
-        // Draw glowing outline
-        this.ctx.strokeStyle = '#ffd700';
+        // Draw pulsing golden outline
+        const pulseIntensity = 0.7 + 0.3 * Math.sin(Date.now() * 0.01);
+        this.ctx.strokeStyle = `rgba(255, 215, 0, ${pulseIntensity})`;
+        this.ctx.lineWidth = 3;
+        this.ctx.strokeRect(x - 2, y - 2, GRID_SIZE + 3, GRID_SIZE + 3);
+        
+        // Add inner glow
+        this.ctx.strokeStyle = `rgba(255, 255, 255, ${pulseIntensity * 0.5})`;
+        this.ctx.lineWidth = 1;
+        this.ctx.strokeRect(x - 1, y - 1, GRID_SIZE + 1, GRID_SIZE + 1);
+      });
+    }
+    
+    // Add time slow visual effect
+    if (this.timeSlowActive) {
+      this.snake.forEach((segment, index) => {
+        const x = segment.x * GRID_SIZE;
+        const y = segment.y * GRID_SIZE;
+        
+        // Draw blue time-slow outline
+        const pulseIntensity = 0.5 + 0.5 * Math.sin(Date.now() * 0.005);
+        this.ctx.strokeStyle = `rgba(59, 130, 246, ${pulseIntensity})`;
         this.ctx.lineWidth = 2;
         this.ctx.strokeRect(x - 1, y - 1, GRID_SIZE + 1, GRID_SIZE + 1);
       });
     }
+    
+    // Render particles (below UI elements)
+    this.renderParticles();
+    
+    // Render score popups (above everything)
+    this.renderScorePopups();
+    
+    // Restore canvas transformation
+    this.ctx.restore();
   }
 
   private gameLoop = (currentTime: number) => {

@@ -35,7 +35,7 @@ export default function GameCanvas() {
     resetFruitTimer,
     updateActivePowerUps
   } = useSnakeGame();
-  const { playHit, playSuccess } = useAudio();
+  const { playHit, playSuccess, playFruitEat, playBombExplosion, playPowerUpCollect, playGameOver } = useAudio();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -44,19 +44,28 @@ export default function GameCanvas() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Initialize game loop with power-up updates
+    // Initialize game loop with enhanced audio callbacks
     gameLoopRef.current = new GameLoop(
       canvas, 
       ctx, 
       {
-        onGameOver: endGame,
+        onGameOver: () => {
+          playGameOver();
+          endGame();
+        },
         onScoreUpdate: updateScore,
         onFruitEaten: () => {
-          playSuccess();
+          // Dynamic pitch based on snake length for variety
+          const snakeLength = gameLoopRef.current?.getSnakeLength() || 1;
+          const pitch = 1.0 + (snakeLength - 1) * 0.05; // Slightly higher pitch as snake grows
+          playFruitEat(Math.min(pitch, 1.5)); // Cap pitch to prevent it from getting too high
           resetFruitTimer();
         },
         onBombHit: () => {
-          playHit();
+          playBombExplosion();
+        },
+        onPowerUpCollected: () => {
+          playPowerUpCollect();
         }
       },
       snakeColor,
