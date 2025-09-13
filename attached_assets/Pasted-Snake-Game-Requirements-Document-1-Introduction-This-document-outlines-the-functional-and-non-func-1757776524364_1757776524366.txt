@@ -1,0 +1,136 @@
+Snake Game Requirements Document
+1. Introduction
+
+This document outlines the functional and non-functional requirements for a Snake Game that includes boundaries, fruits, bombs, and customizable colors. The game should provide smooth graphics, responsive controls, and a balanced gameplay experience.
+
+2. Functional Requirements
+2.1 Core Gameplay
+
+Snake Movement
+
+The snake moves continuously in one of four directions (up, down, left, right).
+
+Movement is controlled by arrow keys or WASD keys.
+
+Snake cannot stop; it must always move in the current direction until changed.
+
+Boundaries
+
+The play area is enclosed within a fixed boundary (screen edges).
+
+If the snake’s head touches the boundary, the game ends.
+
+Fruits
+
+Fruits spawn every 5 seconds.
+
+Exactly 5 fruits appear at random, non-overlapping positions on the field.
+
+When the snake eats a fruit:
+
+The score increases.
+
+The snake grows longer.
+
+Bombs
+
+Bombs spawn randomly within the play area.
+
+If the snake’s head touches a bomb, the game ends.
+
+Scoring System
+
+Eating a fruit increases the score by a fixed amount (e.g., +10 points).
+
+The final score is displayed when the game ends.
+
+Game Over Conditions
+
+Snake collides with a boundary.
+
+Snake collides with a bomb.
+
+Snake collides with itself.
+
+2.2 User Interface (UI)
+
+Start Menu
+
+Options: Start Game, Choose Snake Color, Choose Background Color, Exit.
+
+Game HUD (Heads-Up Display)
+
+Score counter (top left).
+
+Timer (to indicate fruit drop cycle).
+
+Game Over Screen
+
+Final score.
+
+Option to Restart or Exit.
+
+2.3 Customization
+
+Snake Color Choices (user-selectable before game start):
+
+Green (default)
+
+Blue
+
+Red
+
+Yellow
+
+Purple
+
+Background Color Choices:
+
+Black (default)
+
+White
+
+Gray
+
+Dark Blue
+
+Dark Green
+
+3. Non-Functional Requirements
+3.1 Graphics and Performance
+
+Smooth rendering at minimum 60 FPS.
+
+Minimal input lag (<100ms response to user input).
+
+Scalable resolution support (e.g., 720p, 1080p, 1440p).
+
+Efficient memory usage to avoid crashes or frame drops.
+
+3.2 Reliability
+
+Random fruit and bomb placement must not overlap with the snake.
+
+Game state should reset correctly when restarting.
+
+3.3 Usability
+
+Intuitive controls and clear feedback when snake eats fruit or dies.
+
+Clear visual differentiation between fruits, bombs, and snake.
+
+Accessible color options to improve visibility.
+
+4. Future Enhancements (Optional)
+
+Difficulty levels (faster snake, more bombs).
+
+Power-ups (e.g., temporary invincibility).
+
+Online leaderboard for high scores.
+
+Multiplayer mode.
+
+✅ This requirement document ensures the snake game has clear rules, customization options, and performance standards for a smooth user experience.
+
+Would you like me to also create a visual mockup (UI sketch) of the start menu and in-game screen so it’s easier to visualize the layout?
